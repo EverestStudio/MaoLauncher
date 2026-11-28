@@ -43,6 +43,7 @@ target?.scrollIntoView({block:'nearest',behavior:'instant'});await new Promise(r
 }
 function finish(){++token;layer.hidden=true;closeProfiles();try{localStorage.setItem(key,'done')}catch{}q(`[data-page="${previousPage}"]`)?.click();if(q('#content'))q('#content').scrollTop=previousScroll;previousFocus?.focus({preventScroll:true})}
 function start(){if(!layer.hidden)return;previousFocus=document.activeElement;previousPage=q('.nav button.active')?.dataset.page||'home';previousScroll=q('#content')?.scrollTop||0;index=0;layer.hidden=false;render()}
+const skip=document.createElement('button');skip.type='button';skip.className='tour-skip';skip.textContent='Пропустить';skip.setAttribute('aria-label','Пропустить обучение');q('.tour-actions').insertBefore(skip,back);skip.onclick=finish;
 next.onclick=()=>index===steps.length-1?finish():(index++,render());back.onclick=()=>{if(index){index--;render()}};
 layer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();finish()}else if(e.key==='Tab'){e.preventDefault();const buttons=[...card.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus()}});
 window.addEventListener('resize',place);document.addEventListener('scroll',place,true);
