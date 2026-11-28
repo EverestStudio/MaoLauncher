@@ -68,6 +68,7 @@ internal sealed class SetupForm : Form
         Shown += async (_, _) =>
         {
             await InitializeInstallerUiAsync();
+            if (IsDisposed || Disposing) return;
             await InstallAsync();
         };
     }
@@ -241,8 +242,7 @@ internal sealed class SetupForm : Form
             {
                 FileName = bootstrapper,
                 Arguments = "/silent /install",
-                UseShellExecute = true,
-                Verb = "runas"
+                UseShellExecute = true
             }) ?? throw new InvalidOperationException("Не удалось запустить установщик Microsoft Edge WebView2 Runtime.");
 
             await process.WaitForExitAsync();
