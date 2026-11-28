@@ -1,4 +1,5 @@
 (async()=>{
+ const installedStyle=document.createElement('style');installedStyle.textContent='.installed-columns{display:grid;grid-template-columns:1fr;gap:18px;width:100%}.installed-column{min-width:0;padding:16px;border:1px solid var(--line);border-radius:13px;background:#ffffff04}.installed-column>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.installed-column h2{margin:0;font-size:15px}.installed-open-folder{width:36px;height:34px;flex:none;display:grid;place-items:center;border:1px solid #ffffff20;border-radius:8px;background:#ffffff08;color:#ffbd70;cursor:pointer}.installed-open-folder:hover{border-color:#ffad4b88;background:#ffad4b16}.installed-open-folder svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.installed-column ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}.installed-column li:not(.installed-empty){display:flex;align-items:center;gap:12px;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:#ffffff05}.installed-addon-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:9px;background:#ffad4b15;color:#ffbd70;font-size:19px}.installed-addon-copy{flex:1;min-width:0;display:grid;gap:4px}.installed-addon-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.installed-addon-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}.installed-column .addon-install{flex:none;padding:8px 11px;background:#8c3444;color:#fff}.installed-column .addon-install:hover{background:#a84455}.installed-empty{padding:12px;color:var(--muted);font-size:11px}';document.head.append(installedStyle);
  if(!window.mao)return;
  const native=window.mao;
  let info={version:'',settings:{}};
@@ -99,16 +100,24 @@
    addonGrid.replaceChildren();
    const table=document.createElement('div');table.className='installed-columns';table.setAttribute('aria-label','Установленные дополнения');
    const query=addonSearch.value.trim().toLocaleLowerCase('ru');let count=0;
+   const folderIcons={mod:'▦',shader:'✧',resourcepack:'▧'};
+   const folderNames={mod:'mods',shader:'shaderpacks',resourcepack:'resourcepacks'};
    for(const [type,title] of [['mod','Моды'],['shader','Шейдеры'],['resourcepack','Ресурс-паки']]){
-     const column=document.createElement('section');column.className='installed-column';const heading=document.createElement('h2');heading.textContent=title;column.append(heading);
+     const column=document.createElement('section');column.className='installed-column';
+     const header=document.createElement('header');const heading=document.createElement('h2');heading.textContent=title;
+     const openFolder=document.createElement('button');openFolder.type='button';openFolder.className='installed-open-folder';openFolder.title='Открыть папку '+folderNames[type];openFolder.setAttribute('aria-label',openFolder.title);
+     openFolder.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></svg>';
+     openFolder.onclick=()=>native.openAddonFolder(type).catch(e=>{addonMessage(e.message);notify(e.message)});
+     header.append(heading,openFolder);column.append(header);
      const list=document.createElement('ul');column.append(list);
      const entries=Object.values(installedAddons).filter(item=>item.type===type&&(!query||(String(item.title||'')+' '+item.filename).toLocaleLowerCase('ru').includes(query))).sort((a,b)=>String(a.title||a.filename).localeCompare(String(b.title||b.filename),'ru'));
      count+=entries.length;
      for(const item of entries){
-       const row=document.createElement('li');const text=document.createElement('div');const name=document.createElement('strong');name.textContent=item.title||item.filename;const file=document.createElement('small');file.textContent=item.filename;file.title=item.filename;text.append(name,file);
+       const row=document.createElement('li');const icon=document.createElement('div');icon.className='installed-addon-icon';icon.textContent=folderIcons[type];
+       const copy=document.createElement('div');copy.className='installed-addon-copy';const name=document.createElement('strong');name.textContent=item.title||item.filename;const file=document.createElement('small');file.textContent=item.filename;file.title=item.filename;copy.append(name,file);
        const remove=document.createElement('button');remove.type='button';remove.className='addon-install is-installed';remove.textContent='Удалить';remove.setAttribute('aria-label','Удалить '+(item.title||item.filename));
        remove.onclick=async()=>{remove.disabled=true;remove.textContent='Удаление…';try{await native.removeAddon(item.type,item.projectId);installedAddons=await native.listAddons();if(addonCategory==='installed'){renderInstalled();addonMessage('Удалено: '+(item.title||item.filename))}}catch(e){addonMessage(e.message);notify(e.message)}finally{remove.disabled=false;remove.textContent='Удалить'}};
-       row.append(text,remove);list.append(row);
+       row.append(icon,copy,remove);list.append(row);
      }
      if(!entries.length){const empty=document.createElement('li');empty.className='installed-empty';empty.textContent=query?'Ничего не найдено':'Пока ничего не установлено';list.append(empty)}
      table.append(column);
