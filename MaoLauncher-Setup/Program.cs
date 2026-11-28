@@ -132,7 +132,7 @@ internal sealed class SetupForm : Form
 
         try
         {
-            await _webView.EnsureCoreWebView2Async();
+            await EnsureWebView2RuntimeAsync();
             _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             _webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
             _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
@@ -195,7 +195,92 @@ internal sealed class SetupForm : Form
         catch (Exception ex)
         {
             WriteErrorLog("Не удалось открыть новый интерфейс установщика.", ex);
-            throw;
+            MessageBox.Show(
+                this,
+                ex.Message + Environment.NewLine + Environment.NewLine +
+                "Журнал ошибки: " + Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "MaoLauncherSetup", "setup.log"),
+                "MaoLauncher Setup",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            Close();
+        }
+    }
+
+    private async Task EnsureWebView2RuntimeAsync()
+    {
+        if (_webView is null) throw new InvalidOperationException("WebView2 control is not initialized.");
+
+        try
+        {
+            await _webView.EnsureCoreWebView2Async();
+            return;
+        }
+        catch (Exception firstError)
+        {
+            WriteErrorLog("WebView2 Runtime не запустился. Пробуем восстановить Evergreen Runtime.", firstError);
+        }
+
+        var tempDirectory = Path.Combine(Path.GetTempPath(), "MaoLauncher-WebView2");
+        Directory.CreateDirectory(tempDirectory);
+        var bootstrapper = Path.Combine(tempDirectory, "MicrosoftEdgeWebView2Setup.exe");
+        try
+        {
+            using (var response = await Http.GetAsync(
+                "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+                HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                await using var input = await response.Content.ReadAsStreamAsync();
+                await using var output = new FileStream(bootstrapper, FileMode.Create, FileAccess.Write, FileShare.None);
+                await input.CopyToAsync(output);
+            }
+
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = bootstrapper,
+                Arguments = "/silent /install",
+                UseShellExecute = true,
+                Verb = "runas"
+            }) ?? throw new InvalidOperationException("Не удалось запустить установщик Microsoft Edge WebView2 Runtime.");
+
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Установщик WebView2 завершился с кодом {process.ExitCode}.");
+
+            // Give the newly installed runtime a moment to register its COM server.
+            await Task.Delay(1500);
+
+            _webView.Dispose();
+            Controls.Remove(_webView);
+            _webView = new WebView2
+            {
+                Dock = DockStyle.Fill,
+                DefaultBackgroundColor = Color.FromArgb(0, 9, 10, 14)
+            };
+            Controls.Add(_webView);
+
+            var userData = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MaoLauncherSetup", "WebView2");
+            Directory.CreateDirectory(userData);
+            var environment = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: null,
+                userDataFolder: userData);
+            await _webView.EnsureCoreWebView2Async(environment);
+        }
+        catch (Exception ex)
+        {
+            WriteErrorLog("Не удалось установить или запустить Microsoft Edge WebView2 Runtime.", ex);
+            throw new InvalidOperationException(
+                "Не удалось запустить интерфейс установщика (Microsoft Edge WebView2). " +
+                "Перезагрузите компьютер и повторите запуск. Если ошибка повторится, установите Microsoft Edge WebView2 Runtime вручную: " +
+                "https://developer.microsoft.com/microsoft-edge/webview2/", ex);
+        }
+        finally
+        {
+            try { if (File.Exists(bootstrapper)) File.Delete(bootstrapper); } catch { }
         }
     }
 
