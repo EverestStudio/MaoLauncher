@@ -38,7 +38,7 @@ async function pingServer(){
 }
 async function pingTps(){
  try{
-  const response=await fetch('http://mc.maopickme.ru:8765/tps',{signal:AbortSignal.timeout(1800),headers:{accept:'application/json'}});
+  const response=await fetch('https://maopickme.ru/api/tps',{signal:AbortSignal.timeout(2500),headers:{accept:'application/json'}});
   if(!response.ok)throw Error('TPS API HTTP '+response.status);
   const data=await response.json();
   if(data?.online!==true||!Number.isFinite(data.tps))return null;
