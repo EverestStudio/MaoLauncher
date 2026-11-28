@@ -20,7 +20,7 @@ const DISCORD_APP_ID='1576320277636194344';
 let discordSocket=null,discordBuffer=Buffer.alloc(0),discordRetry=null,discordReady=false,discordClosing=false,discordActivity=null;
 function discordFrame(opcode,payload){const body=Buffer.from(JSON.stringify(payload));const header=Buffer.alloc(8);header.writeInt32LE(opcode,0);header.writeInt32LE(body.length,4);return Buffer.concat([header,body])}
 function sendDiscordActivity(){if(!discordReady||!discordSocket||discordSocket.destroyed)return;const activity=discordActivity||null;discordSocket.write(discordFrame(1,{pid:process.pid,activity}))}
-function updateDiscordActivity(inGame){discordActivity=inGame?{details:'Играет в Minecraft',state:'Запущено через MaoLauncher'}:{details:'Использует MaoLauncher',state:'Готов к игре'};sendDiscordActivity()}
+function updateDiscordActivity(inGame){discordActivity=inGame?{details:'Играет в Grand Theft Auto VI',state:'Запущено через MaoLauncher'}:{details:'Использует MaoLauncher',state:'Готов к игре'};sendDiscordActivity()}
 function scheduleDiscordReconnect(){if(discordClosing||discordRetry)return;discordReady=false;discordRetry=setTimeout(()=>{discordRetry=null;connectDiscord()},15000);discordRetry.unref?.()}
 function connectDiscord(index=0){
  if(discordClosing||discordSocket||process.platform!=='win32')return;
