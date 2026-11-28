@@ -36,4 +36,13 @@ async function pingServer(){
   });
  });
 }
-module.exports={pingServer,readVi,vi};
+async function pingTps(){
+ try{
+  const response=await fetch('http://mc.maopickme.ru:8765/tps',{signal:AbortSignal.timeout(1800),headers:{accept:'application/json'}});
+  if(!response.ok)throw Error('TPS API HTTP '+response.status);
+  const data=await response.json();
+  if(data?.online!==true||!Number.isFinite(data.tps))return null;
+  return {tps:Math.max(0,Math.min(20,data.tps)),tps1m:Number.isFinite(data.tps1m)?data.tps1m:null,tps5m:Number.isFinite(data.tps5m)?data.tps5m:null,tps15m:Number.isFinite(data.tps15m)?data.tps15m:null};
+ }catch{return null}
+}
+module.exports={pingServer,pingTps,readVi,vi};
