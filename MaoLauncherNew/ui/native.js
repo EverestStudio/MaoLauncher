@@ -113,7 +113,7 @@
      const entries=Object.values(installedAddons).filter(item=>item.type===type&&(!query||(String(item.title||'')+' '+item.filename).toLocaleLowerCase('ru').includes(query))).sort((a,b)=>String(a.title||a.filename).localeCompare(String(b.title||b.filename),'ru'));
      count+=entries.length;
      for(const item of entries){
-       const row=document.createElement('li');const icon=document.createElement('div');icon.className='installed-addon-icon';icon.textContent=folderIcons[type];
+       const row=document.createElement('li');const icon=document.createElement('div');icon.className='installed-addon-icon';if(item.icon){const image=document.createElement('img');image.src=item.icon;image.alt='';image.loading='lazy';image.onerror=()=>{image.remove();icon.textContent=folderIcons[type]};icon.append(image)}else icon.textContent=folderIcons[type];
        const copy=document.createElement('div');copy.className='installed-addon-copy';const name=document.createElement('strong');name.textContent=item.title||item.filename;const file=document.createElement('small');file.textContent=item.filename;file.title=item.filename;copy.append(name,file);
        const remove=document.createElement('button');remove.type='button';remove.className='addon-install is-installed';remove.textContent='Удалить';remove.setAttribute('aria-label','Удалить '+(item.title||item.filename));
        remove.onclick=async()=>{remove.disabled=true;remove.textContent='Удаление…';try{await native.removeAddon(item.type,item.projectId);installedAddons=await native.listAddons();if(addonCategory==='installed'){renderInstalled();addonMessage('Удалено: '+(item.title||item.filename))}}catch(e){addonMessage(e.message);notify(e.message)}finally{remove.disabled=false;remove.textContent='Удалить'}};
