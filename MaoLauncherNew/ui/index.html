@@ -170,7 +170,7 @@ function renderServerState(){
  serverStats.dataset.state=statusState;serverStatusValue.textContent=messages[statusState];
  const hint=config.serverAddress+' · '+messages[statusState]+(statusTime?' · '+statusTime.toLocaleTimeString(en?'en-GB':'ru-RU'):'');
  serverStatusValue.title=serverPlayers.title=serverPing.title=hint;
- serverTps.title=en?'TPS is not provided by the public server status API':'TPS не публикуется сервером через публичный API статуса';
+ serverTps.title=en?'Live TPS from the MaoTAB server plugin':'Актуальный TPS от плагина MaoTAB';
  document.getElementById('serverStatusDot').title=hint;
 }
 async function refreshServerStatus(){
