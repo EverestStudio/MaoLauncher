@@ -1,0 +1,5 @@
+Options -Indexes
+
+<FilesMatch "^(config\.php|latest\.json|latest-[a-f0-9]+\.tmp)$">
+    Require all denied
+</FilesMatch>
