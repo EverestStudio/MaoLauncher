@@ -1,0 +1,12 @@
+{
+  "name": "maolauncher-tps-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private ingest and public read API for MaoLauncher server TPS",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
