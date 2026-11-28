@@ -15,6 +15,30 @@ function save(){saveQueue=saveQueue.catch(()=>{}).then(writeSettings);return sav
 function show(){if(!win||win.isDestroyed())return;win.setSkipTaskbar(false);if(win.isMinimized())win.restore();win.show();win.focus()}
 async function checkUpdates(){if(!release.updateUrl){event({type:'update',message:'Адрес обновлений пока не настроен'});return {configured:false}}if(!app.isPackaged)return {configured:true,message:'Проверка доступна в установленном приложении'};await autoUpdater.checkForUpdates();return {configured:true}}
 function register(name,fn){ipcMain.handle(name,(e,...args)=>{if(e.sender!==win.webContents)throw Error('Недоступно');return fn(...args)})}
+
+const DISCORD_APP_ID='1576320277636194344';
+let discordSocket=null,discordBuffer=Buffer.alloc(0),discordRetry=null,discordReady=false,discordClosing=false,discordActivity=null;
+function discordFrame(opcode,payload){const body=Buffer.from(JSON.stringify(payload));const header=Buffer.alloc(8);header.writeInt32LE(opcode,0);header.writeInt32LE(body.length,4);return Buffer.concat([header,body])}
+function sendDiscordActivity(){if(!discordReady||!discordSocket||discordSocket.destroyed)return;const activity=discordActivity||null;discordSocket.write(discordFrame(1,{pid:process.pid,activity}))}
+function updateDiscordActivity(inGame){discordActivity=inGame?{details:'Играет в Minecraft',state:'Запущено через MaoLauncher'}:{details:'Использует MaoLauncher',state:'Готов к игре'};sendDiscordActivity()}
+function scheduleDiscordReconnect(){if(discordClosing||discordRetry)return;discordReady=false;discordRetry=setTimeout(()=>{discordRetry=null;connectDiscord()},15000);discordRetry.unref?.()}
+function connectDiscord(index=0){
+ if(discordClosing||discordSocket||process.platform!=='win32')return;
+ if(index>=10){scheduleDiscordReconnect();return}
+ const socket=require('node:net').createConnection('\\\\?\\pipe\\discord-ipc-'+index);
+ discordSocket=socket;discordBuffer=Buffer.alloc(0);discordReady=false;
+ socket.once('connect',()=>{socket.write(discordFrame(0,{v:1,client_id:DISCORD_APP_ID}))});
+ socket.on('data',chunk=>{
+  discordBuffer=Buffer.concat([discordBuffer,chunk]);
+  while(discordBuffer.length>=8){const opcode=discordBuffer.readInt32LE(0),length=discordBuffer.readInt32LE(4);if(length<0||length>1048576){socket.destroy();return}if(discordBuffer.length<8+length)break;const body=discordBuffer.subarray(8,8+length);discordBuffer=discordBuffer.subarray(8+length);
+   if(opcode===2){discordReady=true;updateDiscordActivity(!!game)}
+   else if(opcode===3)socket.write(discordFrame(4,JSON.parse(body.toString()||'{}')));
+  }
+ });
+ socket.on('error',()=>{});
+ socket.on('close',()=>{if(discordSocket===socket)discordSocket=null;discordReady=false;scheduleDiscordReconnect()});
+}
+function stopDiscordPresence(){discordClosing=true;if(discordRetry)clearTimeout(discordRetry);if(discordReady)discordSocket?.write(discordFrame(1,{pid:process.pid,activity:null}));discordSocket?.end();discordSocket=null;discordReady=false}
 if(!app.requestSingleInstanceLock({readyFile:process.env.MAO_READY_FILE}))app.quit();else{
  app.on('second-instance',(_e,_argv,_cwd,data)=>{if(win)show();if(data?.readyFile)fs.writeFile(data.readyFile,JSON.stringify({version:app.getVersion()})).catch(()=>{})});
  app.whenReady().then(async()=>{await fs.mkdir(dataRoot,{recursive:true});try{settings=JSON.parse(await fs.readFile(settingsFile,'utf8'))}catch{}settings.gameDir=settings.gameDir||path.join(dataRoot,'minecraft');
@@ -35,7 +59,7 @@ if(!app.requestSingleInstanceLock({readyFile:process.env.MAO_READY_FILE}))app.qu
  register('open-folder',async()=>{await fs.mkdir(settings.gameDir,{recursive:true});const err=await shell.openPath(settings.gameDir);if(err)throw Error(err)});register('open-addon-folder',async type=>{const folders={mod:'mods',shader:'shaderpacks',resourcepack:'resourcepacks'};if(!Object.hasOwn(folders,type))throw Error('Неизвестный тип дополнений');const folder=path.join(settings.gameDir,folders[type]);await fs.mkdir(folder,{recursive:true});const err=await shell.openPath(folder);if(err)throw Error(err)});register('open-map',async()=>{await shell.openExternal('http://135.181.126.154:25602/')});
  register('choose-folder',async()=>{if(busy||game)throw Error('Дождись завершения игры или загрузки');const result=await dialog.showOpenDialog(win,{title:'Папка Minecraft',defaultPath:settings.gameDir,properties:['openDirectory','createDirectory']});if(!result.canceled){settings.gameDir=result.filePaths[0];await save()}return settings.gameDir});
  register('ping',async()=>{try{const [status,tps]=await Promise.all([pingServer(),pingTps()]);return {...status,tps:tps?.tps??null,tps1m:tps?.tps1m??null,tps5m:tps?.tps5m??null,tps15m:tps?.tps15m??null}}catch(e){return {online:false,ms:null,players:null,max:null,tps:null,error:e.message}}});
- register('logs',()=>logs.join('\n'));register('list-addons',()=>listInstalled(settings.gameDir));register('remove-addon',async(type,id)=>{if(busy||game)throw Error('Сначала закрой игру или дождись загрузки');busy=true;try{return await removeAddon(settings.gameDir,type,id)}finally{busy=false}});register('search-addons',async(type,query,page)=>searchAddons(type,query,page));register('install-addon',async(type,projectId)=>{if(busy||game)throw Error('Дождись завершения игры или другой загрузки');busy=true;try{return await installAddon(settings.gameDir,type,projectId,data=>event({type:'addon-progress',...data}))}finally{busy=false}});register('launch',async()=>{if(busy||game)throw Error('Игра уже запускается или работает');const profile=settings.profile;if(!profile||profile.type!=='offline')throw Error('Сначала создай офлайн-профиль');busy=true;try{game=await launchGame({root:settings.gameDir,dataRoot,name:profile.name,statsId:profile.statsId,memory:Math.min(32768,Math.max(512,Number(settings.memory)||4096)),args:String(settings.args||'')},data=>event({type:'progress',...data}),log,()=>{game=null;event({type:'game-exit'})});event({type:'game-start'});return {started:true}}catch(e){log('Ошибка запуска: '+e.message);event({type:'launch-error',message:e.message});throw e}finally{busy=false}});
+ register('logs',()=>logs.join('\n'));register('list-addons',()=>listInstalled(settings.gameDir));register('remove-addon',async(type,id)=>{if(busy||game)throw Error('Сначала закрой игру или дождись загрузки');busy=true;try{return await removeAddon(settings.gameDir,type,id)}finally{busy=false}});register('search-addons',async(type,query,page)=>searchAddons(type,query,page));register('install-addon',async(type,projectId)=>{if(busy||game)throw Error('Дождись завершения игры или другой загрузки');busy=true;try{return await installAddon(settings.gameDir,type,projectId,data=>event({type:'addon-progress',...data}))}finally{busy=false}});register('launch',async()=>{if(busy||game)throw Error('Игра уже запускается или работает');const profile=settings.profile;if(!profile||profile.type!=='offline')throw Error('Сначала создай офлайн-профиль');busy=true;try{game=await launchGame({root:settings.gameDir,dataRoot,name:profile.name,statsId:profile.statsId,memory:Math.min(32768,Math.max(512,Number(settings.memory)||4096)),args:String(settings.args||'')},data=>event({type:'progress',...data}),log,()=>{game=null;updateDiscordActivity(false);event({type:'game-exit'})});event({type:'game-start'});updateDiscordActivity(true);return {started:true}}catch(e){log('Ошибка запуска: '+e.message);event({type:'launch-error',message:e.message});throw e}finally{busy=false}});
  register('check-updates',checkUpdates);register('install-update',()=>{if(!updateReady||busy||game)throw Error('Обновление пока недоступно или игра запущена');autoUpdater.quitAndInstall(false,true)});
  autoUpdater.autoDownload=true;autoUpdater.autoInstallOnAppQuit=false;
  if(release.updateUrl){if(!/^https:\/\//.test(release.updateUrl))throw Error('Update URL must use HTTPS');autoUpdater.setFeedURL({provider:'generic',url:release.updateUrl});}
@@ -46,7 +70,7 @@ if (app.isPackaged && !process.env.MAO_DISABLE_PRESENCE) {
  const pulse=()=>fetch('https://maopickme.ru/mao-presence.php',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({session}),signal:AbortSignal.timeout(6000)}).then(r=>r.body?.cancel()).catch(()=>{});
  pulse();const timer=setInterval(pulse,45000);timer.unref();app.once('before-quit',()=>clearInterval(timer));
 }
- await win.loadFile(path.join(__dirname,'ui/index.html'));log('MaoLauncher '+app.getVersion());if(release.updateUrl)checkUpdates().catch(e=>log(e.message));
+ connectDiscord();updateDiscordActivity(false);await win.loadFile(path.join(__dirname,'ui/index.html'));log('MaoLauncher '+app.getVersion());if(release.updateUrl)checkUpdates().catch(e=>log(e.message));
  }).catch(e=>{dialog.showErrorBox('MaoLauncher',e.message);app.quit()});
- app.on('window-all-closed',()=>app.quit());app.on('before-quit',()=>tray?.destroy());
+ app.on('window-all-closed',()=>app.quit());app.on('before-quit',()=>{stopDiscordPresence();tray?.destroy()});
 }
