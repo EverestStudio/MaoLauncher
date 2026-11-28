@@ -21,6 +21,8 @@ const layout=document.createElement('style');layout.textContent=`
   list.replaceChildren();
   notice.setAttribute('role', 'status');
   notice.textContent = 'Проверяем эфиры…';
+  const cards = Array.from(directory.querySelectorAll('.creator-card'));
+  const active = new Map();
   let lastCheck = 0;
   let checking = false;
 
@@ -35,6 +37,7 @@ const layout=document.createElement('style');layout.textContent=`
     if (uptime.toLowerCase() === login.toLowerCase() + ' is offline') return null;
     if (!/^\d+ (?:day|hour|minute|second)s?(?:,? \d+ (?:day|hour|minute|second)s?)*$/i.test(uptime)) throw Error('Неизвестный статус');
     const liveCard = card.cloneNode(true);
+    liveCard.style.display = '';
     liveCard.querySelector('p').textContent = '🔴 В эфире · Смотреть на Twitch';
     return liveCard;
   }
@@ -44,8 +47,15 @@ const layout=document.createElement('style');layout.textContent=`
     checking = true;
     lastCheck = Date.now();
     try {
-      const results = await Promise.allSettled(Array.from(directory.querySelectorAll('.creator-card'), findLiveCard));
-      const liveCards = results.filter(item => item.status === 'fulfilled' && item.value).map(item => item.value);
+      const results = await Promise.allSettled(cards.map(findLiveCard));
+      results.forEach((result, index) => {
+        if (result.status !== 'fulfilled') return;
+        const card = cards[index];
+        if (result.value) active.set(card, result.value);
+        else active.delete(card);
+        card.style.display = result.value ? 'none' : '';
+      });
+      const liveCards = cards.filter(card => active.has(card)).map(card => active.get(card));
       const incomplete = results.some(item => item.status === 'rejected');
       list.replaceChildren(...liveCards);
       list.hidden = liveCards.length === 0;
