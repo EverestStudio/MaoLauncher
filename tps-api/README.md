@@ -1,61 +1,41 @@
-# MaoLauncher TPS API
+# MaoLauncher TPS API (PHP hosting)
 
-A tiny Node.js API. The game server pushes TPS using a bearer token; the launcher reads the latest snapshot over HTTPS.
+This endpoint works on ordinary PHP hosting. It does not need Node.js, npm, PM2, a daemon, or an exposed TCP port.
 
-## Requirements
+## Upload
 
-- Node.js 18+
-- PM2
-- HTTPS reverse proxy for `/api/tps` to `http://127.0.0.1:3017/api/tps`
+Upload the contents of this folder to your website's document root at:
 
-The API binds only to localhost. Do not expose port 3017 publicly.
+`public_html/api/tps/`
 
-## Install on maopickme.ru
-
-Upload this directory to your hosting account, then run over SSH:
-
-```bash
-cd /path/to/tps-api
-npm start
-```
-
-For PM2, install it if needed (`npm install -g pm2`), then set a long random token and start:
-
-```bash
-export TPS_API_TOKEN='REPLACE_WITH_A_LONG_RANDOM_SECRET'
-pm2 start ecosystem.config.cjs --update-env
-pm2 save
-```
-
-Keep the token safe. Use the exact same value in the MaoTAB server config. Do not put it in the launcher.
-
-After configuring the hosting panel's reverse proxy, this URL must return JSON:
+The endpoint will then be:
 
 `https://maopickme.ru/api/tps`
 
-Proxy target: `http://127.0.0.1:3017`
+The folder must contain `index.php`, `config.example.php`, and `.htaccess`.
 
-## Reverse proxy
+## Configure the secret
 
-For Nginx, inside the HTTPS virtual host for maopickme.ru:
+In SSH, generate a random secret:
 
-```nginx
-location = /api/tps {
-    proxy_pass http://127.0.0.1:3017/api/tps;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-}
+```bash
+php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
 ```
 
-If the hosting panel manages Nginx/Apache itself, configure the equivalent proxy/pass rule there instead of editing managed config files manually.
+Copy `config.example.php` to `config.php` in the same folder and replace the placeholder with the generated secret. Do not share this value or put it in MaoLauncher. Put the exact same secret in MaoTAB's `config.yml` under `tps-api.token`.
 
-## Health check
+Make sure PHP can create the `storage` directory in this folder. The endpoint creates it automatically on the first POST. The included access rules deny direct web access to the config and stored data.
+
+If your hosting uses Nginx and does not honor `.htaccess`, place `config.php` and the storage directory outside the public document root, or configure equivalent deny rules in the hosting panel before enabling the endpoint.
+
+## Test
+
+After uploading and configuring:
 
 ```bash
 curl -i https://maopickme.ru/api/tps
-pm2 status
-pm2 logs maolauncher-tps-api
 ```
 
-Before MaoTAB is configured and starts pushing, the API correctly reports `"online":false`.
+Before MaoTAB sends its first update, a successful GET returns JSON with `"online":false`. Once MaoTAB is running with the same token, the response should show current TPS. Data older than 5 seconds is reported as offline.
+
+MaoTAB already sends authenticated JSON POST requests to this endpoint, and MaoLauncher already reads it. No code or URL changes are needed in those projects for this PHP deployment.
