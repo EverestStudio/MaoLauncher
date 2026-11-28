@@ -19,7 +19,7 @@ function register(name,fn){ipcMain.handle(name,(e,...args)=>{if(e.sender!==win.w
 const DISCORD_APP_ID='1576320277636194344';
 let discordSocket=null,discordBuffer=Buffer.alloc(0),discordRetry=null,discordReady=false,discordClosing=false,discordActivity=null;
 function discordFrame(opcode,payload){const body=Buffer.from(JSON.stringify(payload));const header=Buffer.alloc(8);header.writeInt32LE(opcode,0);header.writeInt32LE(body.length,4);return Buffer.concat([header,body])}
-function sendDiscordActivity(){if(!discordReady||!discordSocket||discordSocket.destroyed)return;const activity=discordActivity||null;discordSocket.write(discordFrame(1,{pid:process.pid,activity}))}
+function sendDiscordActivity(){if(!discordReady||!discordSocket||discordSocket.destroyed)return;const activity=discordActivity||null;discordSocket.write(discordFrame(1,{cmd:'SET_ACTIVITY',args:{pid:process.pid,activity},nonce:String(Date.now())}))}
 function updateDiscordActivity(inGame){discordActivity=inGame?{details:'Играет в Grand Theft Auto VI',state:'Запущено через MaoLauncher'}:{details:'Использует MaoLauncher',state:'Готов к игре'};sendDiscordActivity()}
 function scheduleDiscordReconnect(){if(discordClosing||discordRetry)return;discordReady=false;discordRetry=setTimeout(()=>{discordRetry=null;connectDiscord()},15000);discordRetry.unref?.()}
 function connectDiscord(index=0){
@@ -31,7 +31,7 @@ function connectDiscord(index=0){
  socket.on('data',chunk=>{
   discordBuffer=Buffer.concat([discordBuffer,chunk]);
   while(discordBuffer.length>=8){const opcode=discordBuffer.readInt32LE(0),length=discordBuffer.readInt32LE(4);if(length<0||length>1048576){socket.destroy();return}if(discordBuffer.length<8+length)break;const body=discordBuffer.subarray(8,8+length);discordBuffer=discordBuffer.subarray(8+length);
-   if(opcode===2){discordReady=true;updateDiscordActivity(!!game)}
+   if(opcode===1){let packet;try{packet=JSON.parse(body.toString()||'{}')}catch{socket.destroy();return}if(packet.evt==='READY'){discordReady=true;updateDiscordActivity(!!game)}}
    else if(opcode===3)socket.write(discordFrame(4,JSON.parse(body.toString()||'{}')));
   }
  });
