@@ -184,6 +184,8 @@ async function refreshServerStatus(){
    if(data.max!=null){const cap=document.createElement('small');cap.textContent=' / '+data.max;serverPlayers.append(cap)}
    serverPing.replaceChildren();serverPing.append(document.createTextNode(String(data.ms)));
    const unit=document.createElement('small');unit.textContent=' мс';serverPing.append(unit);
+   serverTps.textContent=Number.isFinite(data.tps)?data.tps.toFixed(2):'—';
+   serverTps.title=Number.isFinite(data.tps)?(preferences.language==='en'?'Live TPS · 1 minute average':'TPS в реальном времени · среднее за 1 минуту'):(preferences.language==='en'?'MaoTAB TPS API is not reachable':'API TPS MaoTAB недоступен');
    statusReportedVersion=data.version||'';statusTime=new Date();
   }else{
    statusState='offline';serverPlayers.textContent='—';serverPing.textContent='—';serverTps.textContent='—';statusTime=new Date();
