@@ -223,10 +223,10 @@ const applyLanguageWithProgress=applyLanguage;applyLanguage=function(){applyLang
 </script><script src="vendor/skinview3d.bundle.js"></script><script src="skin-preview.js"></script><script src="player-panel.js"></script><script src="native.js"></script><script src="onboarding.js"></script><script src="slideshow.js"></script><script src="community.js"></script><script src="community-refinement.js"></script><script src="news-feed.js"></script><script src="interface-adjustments.js"></script><script>
 (()=>{
  const stations={
-  marusya:{name:'Маруся ФМ',url:'http://msk1.radio-holding.ru:9000/marusya_default'},
-  energy:{name:'Радио Energy',url:'http://media-ice.radiodns.ru/hls/energy_midhifi/index.m3u8'},
-  dorozhnoe:{name:'Дорожное радио',url:'http://emgregion.hostingradio.ru:8064/moscow.dorognoe.mp3'},
-  phonk:{name:'Фонк радио',url:'https://stream.zeno.fm/71ntub27u18uv'}
+  marusya:{name:'Маруся ФМ',url:'https://radio-holding.ru:9433/marusya_default'},
+  energy:{name:'Радио Energy',url:'http://89.108.125.51:9000/ngr-msk'},
+  dorozhnoe:{name:'Дорожное радио',url:'https://dorognoe.hostingradio.ru:8000/dorognoe'},
+  phonk:{name:'Фонк радио',url:'https://stream.radiogoose.ru/listen/phonk/play'}
  };
  const station=document.getElementById('radioStation'),toggle=document.getElementById('radioToggle'),volume=document.getElementById('radioVolume');
  if(!station||!toggle||!volume)return;
@@ -235,7 +235,7 @@ const applyLanguageWithProgress=applyLanguage;applyLanguage=function(){applyLang
  audio.volume=Number(volume.value);
  const persist=()=>{try{localStorage.setItem('maoRadioSettings',JSON.stringify({station:station.value,volume:Number(volume.value)}))}catch{}};
  const render=playing=>{toggle.textContent=playing?'❚❚':'▶︎';toggle.setAttribute('aria-label',playing?'Пауза':'Включить радио');toggle.title=playing?'Пауза':'Включить'};
- const stop=()=>{audio.pause();render(false)};
+ const stop=()=>{audio.pause();audio.removeAttribute('src');audio.load();render(false)};
  station.addEventListener('change',()=>{const wasPlaying=!audio.paused;audio.pause();audio.src=stations[station.value].url;audio.load();persist();render(false);if(wasPlaying)audio.play().then(()=>render(true)).catch(()=>{render(false);if(window.notify)notify('Не удалось запустить '+stations[station.value].name)})});
  toggle.addEventListener('click',async()=>{
   if(!audio.paused){stop();return}
