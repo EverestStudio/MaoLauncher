@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlsplit,parse_qs
 DB=os.environ.get('CHAT_DB','chat.sqlite3'); MEDIA=os.environ.get('CHAT_MEDIA','chat-media'); os.makedirs(MEDIA,exist_ok=True); now=time.time
 with sqlite3.connect(DB) as c:
+ c.executescript('CREATE TABLE IF NOT EXISTS voice_calls(owner TEXT PRIMARY KEY,call TEXT UNIQUE,room TEXT,seen REAL);CREATE TABLE IF NOT EXISTS voice_mail(dest TEXT,peer TEXT,kind TEXT,sdp TEXT,sent REAL);')
  c.executescript('PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS channels(name TEXT PRIMARY KEY,kind TEXT);CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,room TEXT,nick TEXT,tag TEXT,body TEXT,t REAL);CREATE INDEX IF NOT EXISTS history ON messages(room,id);CREATE TABLE IF NOT EXISTS users(key TEXT PRIMARY KEY,nick TEXT,tag TEXT,seen REAL,status TEXT,voice TEXT,last REAL DEFAULT 0);CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY,t REAL,n INTEGER);');c.executemany('INSERT OR IGNORE INTO channels VALUES(?,?)',[(x,'text') for x in ['Общий','Поиск команды']]+[(x,'voice') for x in ['У спавна','Стройки','Экспедиция']])
 class Err(Exception):pass
 class API(BaseHTTPRequestHandler):
@@ -12,7 +13,7 @@ class API(BaseHTTPRequestHandler):
  def do_OPTIONS(self):self.answer(200,{})
  def run(self):
   path=urlsplit(self.path);q=parse_qs(path.query);post=self.command=='POST';p={};t=now()
-  if path.path=='/health':return {'ok':True,'version':4}
+  if path.path=='/health':return {'ok':True,'version':5}
   if path.path.startswith('/media/') and not post:
    name=path.path.rsplit('/',1)[-1]
    if not re.fullmatch(r'[a-f0-9]{32}\.(png|jpg|gif|webp)',name):raise Err(404,'Не найдено')
@@ -47,6 +48,22 @@ class API(BaseHTTPRequestHandler):
     rate('session',60,60);token=secrets.token_hex(32);tag=secrets.token_hex(3);c.execute('DELETE FROM users WHERE seen<?',(t-86400,));c.execute('INSERT INTO users VALUES(?,?,?,?,?,?,0)',(hashlib.sha256(('Bearer '+token).encode()).hexdigest(),nick,tag,t,'В сети',''));return {'token':token,'tag':tag}
    u=c.execute('SELECT nick,tag,last FROM users WHERE key=? AND seen>?',(key,t-86400)).fetchone();
    if not u:raise Err(401,'Подключись заново')
+   if post and path.path.startswith('/voice/'):
+    call=str(p.get('call',''));room=str(p.get('room',''));action=path.path[7:]
+    c.execute('DELETE FROM voice_calls WHERE seen<?',(t-35,));c.execute('DELETE FROM voice_mail WHERE sent<?',(t-35,))
+    if action=='join':
+     if not c.execute("SELECT 1 FROM channels WHERE name=? AND kind='voice'",(room,)).fetchone():raise Err(400,'Нет такой голосовой комнаты')
+     if c.execute('SELECT count(*) FROM voice_calls WHERE room=? AND owner!=?',(room,key)).fetchone()[0]>=8:raise Err(409,'В комнате уже 8 участников')
+     call=secrets.token_hex(16);c.execute('INSERT OR REPLACE INTO voice_calls VALUES(?,?,?,?)',(key,call,room,t));return {'call':call,'iceServers':json.loads(os.getenv('VOICE_ICE_SERVERS','[{"urls":"stun:stun.l.google.com:19302"}]'))}
+    if not c.execute('SELECT 1 FROM voice_calls WHERE owner=? AND call=? AND room=?',(key,call,room)).fetchone():raise Err(409,'Голосовое подключение завершено')
+    if action=='leave':
+     c.execute('DELETE FROM voice_calls WHERE owner=?',(key,));return {'ok':True}
+    if action=='poll':
+     c.execute('UPDATE voice_calls SET seen=? WHERE owner=?',(t,key));others=[r[0] for r in c.execute('SELECT call FROM voice_calls WHERE room=? AND call!=?',(room,call))];rows=c.execute('SELECT peer,kind,sdp FROM voice_mail WHERE dest=? ORDER BY rowid',(call,)).fetchall();c.execute('DELETE FROM voice_mail WHERE dest=?',(call,));return {'peers':others,'signals':[r for r in rows if r[0] in others]}
+    dest=p.get('to');kind=p.get('type');sdp=p.get('sdp');
+    if action!='signal' or kind not in ('offer','answer') or not isinstance(sdp,str) or len(sdp)>20000 or not isinstance(dest,str) or not c.execute('SELECT 1 FROM voice_calls WHERE call=? AND room=?',(dest,room)).fetchone():raise Err(400,'Некорректный адресат или сигнал')
+    if c.execute('SELECT count(*) FROM voice_mail WHERE dest=?',(dest,)).fetchone()[0]>=64:raise Err(429,'Слишком много сигналов')
+    c.execute('INSERT INTO voice_mail VALUES(?,?,?,?,?)',(dest,call,kind,sdp,t));return {'ok':True}
    if path.path=='/upload' and post:
     data=str(p.get('data',''));mime=str(p.get('type',''));name=str(p.get('name','image'))[:120]
     allowed={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'}
