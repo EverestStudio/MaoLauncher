@@ -6,7 +6,11 @@ with sqlite3.connect(DB) as c:
  c.executescript('DROP TABLE IF EXISTS voice_calls;DROP TABLE IF EXISTS voice_mail;')
  c.executescript('PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS channels(name TEXT PRIMARY KEY,kind TEXT);CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,room TEXT,nick TEXT,tag TEXT,body TEXT,t REAL);CREATE INDEX IF NOT EXISTS history ON messages(room,id);CREATE TABLE IF NOT EXISTS users(key TEXT PRIMARY KEY,nick TEXT,tag TEXT,seen REAL,status TEXT,last REAL DEFAULT 0);CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY,t REAL,n INTEGER);');
  cols=[r[1] for r in c.execute('PRAGMA table_info(users)')]
- if 'voice' in cols:c.execute('ALTER TABLE users DROP COLUMN voice')
+ if 'voice' in cols:
+  c.execute('CREATE TABLE users_clean(key TEXT PRIMARY KEY,nick TEXT,tag TEXT,seen REAL,status TEXT,last REAL DEFAULT 0)')
+  c.execute('INSERT INTO users_clean(key,nick,tag,seen,status,last) SELECT key,nick,tag,seen,status,last FROM users')
+  c.execute('DROP TABLE users')
+  c.execute('ALTER TABLE users_clean RENAME TO users')
  c.execute("DELETE FROM channels WHERE kind='voice'")
  c.executemany('INSERT OR IGNORE INTO channels VALUES(?,?)',[(x,'text') for x in ['Общий','Поиск команды']])
 class Err(Exception):pass
