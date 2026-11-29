@@ -1,5 +1,5 @@
 const {createNewsFeed}=require('./news-feed.cjs');
-const {app,BrowserWindow,ipcMain,dialog,shell,Tray,Menu,nativeImage,screen,session}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,Tray,Menu,nativeImage,screen}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os');
 const {pingServer}=require('./ping.cjs');
 const {launchGame}=require('./game.cjs');const {searchAddons,installAddon,listInstalled,removeAddon}=require('./addons.cjs');const {autoUpdater}=require('electron-updater');
@@ -18,9 +18,6 @@ function register(name,fn){ipcMain.handle(name,(e,...args)=>{if(e.sender!==win.w
 if(!app.requestSingleInstanceLock({readyFile:process.env.MAO_READY_FILE}))app.quit();else{
  app.on('second-instance',(_e,_argv,_cwd,data)=>{if(win)show();if(data?.readyFile)fs.writeFile(data.readyFile,JSON.stringify({version:app.getVersion()})).catch(()=>{})});
  app.whenReady().then(async()=>{
-  const allowLauncherMedia=(webContents,permission)=>{try{return webContents===win?.webContents&&permission==='media'&&webContents.getURL().startsWith('file://')}catch{return false}};
-  session.defaultSession.setPermissionRequestHandler((webContents,permission,callback)=>callback(allowLauncherMedia(webContents,permission)));
-  session.defaultSession.setPermissionCheckHandler((webContents,permission)=>allowLauncherMedia(webContents,permission));
   await fs.mkdir(dataRoot,{recursive:true});try{settings=JSON.parse(await fs.readFile(settingsFile,'utf8'))}catch{}settings.gameDir=settings.gameDir||path.join(dataRoot,'minecraft');
  const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;const width=Math.min(1264,Math.floor(area.width*.94)),height=Math.min(834,Math.floor(area.height*.94));const normalBounds={x:Math.round(area.x+(area.width-width)/2),y:Math.round(area.y+(area.height-height)/2),width,height};
  win=new BrowserWindow({...normalBounds,minWidth:Math.min(820,width),minHeight:Math.min(650,height),resizable:false,maximizable:false,frame:false,backgroundColor:'#101015',icon:path.join(__dirname,'assets/icon.png'),show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
