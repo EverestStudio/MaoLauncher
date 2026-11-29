@@ -170,7 +170,6 @@ function renderServerState(){
  serverStats.dataset.state=statusState;serverStatusValue.textContent=messages[statusState];
  const hint=config.serverAddress+' · '+messages[statusState]+(statusTime?' · '+statusTime.toLocaleTimeString(en?'en-GB':'ru-RU'):'');
  serverStatusValue.title=serverPlayers.title=serverPing.title=hint;
- serverTps.title=en?'Live TPS from the MaoTAB server plugin':'Актуальный TPS от плагина MaoTAB';
  document.getElementById('serverStatusDot').title=hint;
 }
 async function refreshServerStatus(){
@@ -184,20 +183,18 @@ async function refreshServerStatus(){
    if(data.max!=null){const cap=document.createElement('small');cap.textContent=' / '+data.max;serverPlayers.append(cap)}
    serverPing.replaceChildren();serverPing.append(document.createTextNode(String(data.ms)));
    const unit=document.createElement('small');unit.textContent=' мс';serverPing.append(unit);
-   const shownTps=Number.isFinite(data.tps1m)?data.tps1m:(Number.isFinite(data.tps)?data.tps:null);
-   serverTps.textContent=shownTps===null?'—':shownTps.toFixed(2);
-   const tpsDetails=[['1m',data.tps1m],['5m',data.tps5m],['15m',data.tps15m]].filter(([,v])=>Number.isFinite(v)).map(([label,v])=>label+' '+v.toFixed(2)).join(' · ');
-   serverTps.title=shownTps===null?(preferences.language==='en'?'MaoTAB TPS API is not reachable':'API TPS MaoTAB недоступен'):(preferences.language==='en'?'TPS averages: ':'Средний TPS: ')+(tpsDetails||shownTps.toFixed(2));
    statusReportedVersion=data.version||'';statusTime=new Date();
   }else{
-   statusState='offline';serverPlayers.textContent='—';serverPing.textContent='—';serverTps.textContent='—';statusTime=new Date();
+   statusState='offline';serverPlayers.textContent='—';serverPing.textContent='—';statusTime=new Date();
   }
  }catch{
-  statusState='error';serverPlayers.textContent='—';serverPing.textContent='—';serverTps.textContent='—';statusTime=null;
+  statusState='error';serverPlayers.textContent='—';serverPing.textContent='—';statusTime=null;
  }finally{statusBusy=false;renderServerState()}
 }
-function scheduleServerStatus(){clearInterval(statusTimer);statusTimer=null;if(!document.hidden){refreshServerStatus();statusTimer=setInterval(refreshServerStatus,3000)}}
-document.addEventListener('visibilitychange',scheduleServerStatus);window.addEventListener('online',refreshServerStatus);
+let tpsBusy=false,tpsTimer=null;
+async function refreshServerTps(){if(tpsBusy||document.hidden)return;tpsBusy=true;try{if(!window.mao?.tps)throw Error('TPS API is unavailable');const data=await window.mao.tps();const shownTps=Number.isFinite(data?.tps1m)?data.tps1m:(Number.isFinite(data?.tps)?data.tps:null);serverTps.textContent=shownTps===null?'—':shownTps.toFixed(2);const details=[['1m',data?.tps1m],['5m',data?.tps5m],['15m',data?.tps15m]].filter(([,v])=>Number.isFinite(v)).map(([label,v])=>label+' '+v.toFixed(2)).join(' · ');serverTps.title=shownTps===null?(preferences.language==='en'?'MaoTAB TPS API is not reachable':'API TPS MaoTAB недоступен'):(preferences.language==='en'?'TPS averages: ':'Средний TPS: ')+(details||shownTps.toFixed(2));}catch{serverTps.textContent='—';serverTps.title=preferences.language==='en'?'MaoTAB TPS API is not reachable':'API TPS MaoTAB недоступен'}finally{tpsBusy=false}}
+function scheduleServerStatus(){clearInterval(statusTimer);clearInterval(tpsTimer);statusTimer=tpsTimer=null;if(!document.hidden){refreshServerStatus();refreshServerTps();statusTimer=setInterval(refreshServerStatus,3000);tpsTimer=setInterval(refreshServerTps,3000)}}
+document.addEventListener('visibilitychange',scheduleServerStatus);window.addEventListener('online',()=>{refreshServerStatus();refreshServerTps()});
 const applyLanguageWithServer=applyLanguage;applyLanguage=function(){applyLanguageWithServer();renderServerState()};
 renderServerState();scheduleServerStatus();
 
