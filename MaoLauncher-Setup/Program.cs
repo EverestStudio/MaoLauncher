@@ -211,16 +211,42 @@ internal sealed class SetupForm : Form
 
     private async Task EnsureWebView2RuntimeAsync()
     {
-        if (_webView is null) throw new InvalidOperationException("WebView2 control is not initialized.");
+        if (_webView is null)
+            throw new InvalidOperationException("WebView2 control is not initialized.");
 
+        var userData = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MaoLauncherSetup", "WebView2");
+        Directory.CreateDirectory(userData);
+
+        string? runtimeVersion = null;
         try
         {
-            await _webView.EnsureCoreWebView2Async();
+            runtimeVersion = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            WriteErrorLog($"Обнаружен Microsoft Edge WebView2 Runtime: {runtimeVersion}", null);
+        }
+        catch (Exception ex)
+        {
+            WriteErrorLog("Microsoft Edge WebView2 Runtime не обнаружен. Будет установлена актуальная версия.", ex);
+        }
+
+        // First try the installed Runtime. Use a dedicated, persistent user-data folder
+        // so a damaged default WebView2 profile cannot prevent the installer from opening.
+        try
+        {
+            var environment = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: null,
+                userDataFolder: userData);
+            await _webView.EnsureCoreWebView2Async(environment);
             return;
         }
         catch (Exception firstError)
         {
-            WriteErrorLog("WebView2 Runtime не запустился. Пробуем восстановить Evergreen Runtime.", firstError);
+            WriteErrorLog(
+                runtimeVersion is null
+                    ? "Не удалось инициализировать WebView2: Runtime отсутствует или недоступен."
+                    : $"Не удалось инициализировать WebView2 Runtime {runtimeVersion}. Запускаем установщик Microsoft.",
+                firstError);
         }
 
         var tempDirectory = Path.Combine(Path.GetTempPath(), "MaoLauncher-WebView2");
@@ -234,26 +260,36 @@ internal sealed class SetupForm : Form
             {
                 response.EnsureSuccessStatusCode();
                 await using var input = await response.Content.ReadAsStreamAsync();
-                await using var output = new FileStream(bootstrapper, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var output = new FileStream(
+                    bootstrapper, FileMode.Create, FileAccess.Write, FileShare.None);
                 await input.CopyToAsync(output);
             }
 
+            var fileInfo = new FileInfo(bootstrapper);
+            if (!fileInfo.Exists || fileInfo.Length < 100_000)
+                throw new InvalidDataException("Microsoft WebView2 Bootstrapper скачан некорректно.");
+
+            WriteErrorLog("Запускаем официальный Microsoft WebView2 Bootstrapper: /silent /install", null);
             using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = bootstrapper,
                 Arguments = "/silent /install",
                 UseShellExecute = true
-            }) ?? throw new InvalidOperationException("Не удалось запустить установщик Microsoft Edge WebView2 Runtime.");
+            }) ?? throw new InvalidOperationException(
+                "Не удалось запустить установщик Microsoft Edge WebView2 Runtime.");
 
             await process.WaitForExitAsync();
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException($"Установщик WebView2 завершился с кодом {process.ExitCode}.");
+            // 3010 means the install succeeded but Windows needs a restart.
+            if (process.ExitCode != 0 && process.ExitCode != 3010)
+                throw new InvalidOperationException(
+                    $"Установщик WebView2 завершился с кодом {process.ExitCode}.");
 
-            // Give the newly installed runtime a moment to register its COM server.
             await Task.Delay(1500);
 
-            _webView.Dispose();
-            Controls.Remove(_webView);
+            // Recreate the WinForms control after the failed COM/WebView2 initialization.
+            var previousWebView = _webView;
+            Controls.Remove(previousWebView);
+            previousWebView.Dispose();
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
@@ -261,10 +297,9 @@ internal sealed class SetupForm : Form
             };
             Controls.Add(_webView);
 
-            var userData = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MaoLauncherSetup", "WebView2");
-            Directory.CreateDirectory(userData);
+            var installedVersion = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            WriteErrorLog($"WebView2 Runtime доступен после установки: {installedVersion}", null);
+
             var environment = await CoreWebView2Environment.CreateAsync(
                 browserExecutableFolder: null,
                 userDataFolder: userData);
@@ -272,11 +307,16 @@ internal sealed class SetupForm : Form
         }
         catch (Exception ex)
         {
-            WriteErrorLog("Не удалось установить или запустить Microsoft Edge WebView2 Runtime.", ex);
+            WriteErrorLog("Не удалось автоматически установить или инициализировать Microsoft Edge WebView2 Runtime.", ex);
             throw new InvalidOperationException(
-                "Не удалось запустить интерфейс установщика (Microsoft Edge WebView2). " +
-                "Перезагрузите компьютер и повторите запуск. Если ошибка повторится, установите Microsoft Edge WebView2 Runtime вручную: " +
-                "https://developer.microsoft.com/microsoft-edge/webview2/", ex);
+                "Не удалось подготовить Microsoft Edge WebView2 для установщика MaoLauncher. " +
+                "Проверьте подключение к интернету и перезагрузите компьютер. " +
+                "Если проблема повторится, установите WebView2 Runtime вручную: " +
+                "https://developer.microsoft.com/microsoft-edge/webview2/ " +
+                "Журнал: " + Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "MaoLauncherSetup", "setup.log"),
+                ex);
         }
         finally
         {
