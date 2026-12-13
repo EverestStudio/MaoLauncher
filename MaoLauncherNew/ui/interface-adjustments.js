@@ -13,6 +13,17 @@ const style=document.createElement('style');style.textContent=`
 .tour-skip{font:inherit;font-size:12px;cursor:pointer;padding:10px 8px;border-radius:9px;border:1px solid #ffffff25;color:#d4ccdf;background:transparent}.tour-skip:hover{border-color:#ffad4b;color:#fff}
 .player-sheet .ps-stats{align-items:stretch;grid-auto-rows:1fr}.player-sheet .ps-stats>div{box-sizing:border-box;min-height:88px;height:100%;display:flex;flex-direction:column;justify-content:space-between}.player-sheet .ps-stats>div small{min-height:2.4em}
 `;document.head.append(style);
+// Match the main process memory cap before the settings handlers run.
+const memoryMax=16384;
+memoryRange.max=memoryInput.max=String(memoryMax);
+preferences.memory=Math.min(preferences.memory,memoryMax);
+memoryRange.value=memoryInput.value=preferences.memory;
+words.ru.memoryHelp='От 512 до 16 384 МБ (16 ГБ). Оставь часть памяти для системы.';
+words.en.memoryHelp='512–16,384 MB (16 GB). Leave some RAM for the operating system.';
+document.querySelector('[data-i18n="memoryHelp"]').textContent=textFor('memoryHelp');
+memoryInput.addEventListener('change',()=>{
+ if(Number(memoryInput.value)>memoryMax)memoryInput.value=String(memoryMax);
+},true);
 const play=document.querySelector('.hero-actions #play');
 if(play){
  const actions=document.createElement('div');actions.className='hero-folder-actions';
