@@ -42,6 +42,7 @@
       "mods.cjs",
       "mods-manifest.json",
       "addons.cjs",
+      "schematics.cjs",
       "news-feed.cjs"
     ],
     "win": {

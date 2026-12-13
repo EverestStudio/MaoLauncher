@@ -38,6 +38,10 @@ if(!app.requestSingleInstanceLock({readyFile:process.env.MAO_READY_FILE}))app.qu
  register('choose-folder',async()=>{if(busy||game)throw Error('Дождись завершения игры или загрузки');const result=await dialog.showOpenDialog(win,{title:'Папка Minecraft',defaultPath:settings.gameDir,properties:['openDirectory','createDirectory']});if(!result.canceled){if(busy||game)throw Error('Дождись завершения игры или загрузки');settings.gameDir=result.filePaths[0];await save()}return settings.gameDir});
  register('ping',async()=>{try{return await pingServer()}catch(e){return {online:false,ms:null,players:null,max:null,error:e.message}}});
  register('logs',()=>logs.join('\n'));register('list-addons',()=>listInstalled(settings.gameDir));register('remove-addon',async(type,id)=>{if(busy||game)throw Error('Сначала закрой игру или дождись загрузки');busy=true;try{return await removeAddon(settings.gameDir,type,id)}finally{busy=false}});register('search-addons',async(type,query,page)=>searchAddons(type,query,page));
+ require('./schematics.cjs').connect({ipcMain,win,dialog,shell,getRoot:()=>settings.gameDir,run:async fn=>{
+  if(busy)throw Error('Дождись завершения другой задачи');
+  busy=true;try{return await fn()}finally{busy=false}
+ }});
  register('install-addon',async(type,projectId)=>{
   if(busy)throw Error('Дождись завершения запуска игры или другой загрузки');
   busy=true;
