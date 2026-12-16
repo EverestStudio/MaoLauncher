@@ -43,7 +43,8 @@
       "mods-manifest.json",
       "addons.cjs",
       "schematics.cjs",
-      "news-feed.cjs"
+      "news-feed.cjs",
+      "bedrock.cjs"
     ],
     "win": {
       "target": "nsis",
